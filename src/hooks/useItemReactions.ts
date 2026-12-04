@@ -9,18 +9,19 @@ export type ItemReactionSummary = { item_id: string; reaction_type: string; reac
 
 export function useItemReactions(section: string) {
   const [summary, setSummary] = useState<ItemReactionSummary[]>([]);
-  const { user } = useGuestAuth();
+  const { user, loading: authLoading } = useGuestAuth();
 
   const refresh = useCallback(async () => {
     const { data, error } = await supabase.rpc('get_item_reaction_stats', { p_section: section });
     if (error) { toast.error(error.message); return; }
     setSummary((data ?? []) as ItemReactionSummary[]);
-  }, [section]);
+  }, [section, user?.id]);
 
   useEffect(() => {
+    if (authLoading) return;
     void refresh();
     return subscribeToInteractionChanges(section, () => void refresh());
-  }, [refresh, section]);
+  }, [authLoading, refresh, section]);
 
   const toggleReaction = useCallback(async (itemId: string | number, reaction: string) => {
     if (!user) { toast.error('Choose a guest name to react.'); return; }
@@ -28,9 +29,10 @@ export function useItemReactions(section: string) {
       .select('id').eq('section', section).eq('item_id', String(itemId)).eq('user_id', user.id).eq('reaction_type', reaction).maybeSingle();
     if (readError) { toast.error(readError.message); return; }
     const result = existing
-      ? await supabase.from('item_reactions').delete().eq('id', existing.id).eq('user_id', user.id)
-      : await supabase.from('item_reactions').insert({ section, item_id: String(itemId), user_id: user.id, reaction_type: reaction });
+      ? await supabase.from('item_reactions').delete().eq('id', existing.id).eq('user_id', user.id).select('id').maybeSingle()
+      : await supabase.from('item_reactions').insert({ section, item_id: String(itemId), user_id: user.id, reaction_type: reaction }).select('id').single();
     if (result.error) { toast.error(result.error.message); return; }
+    if (!result.data) { toast.error('The reaction could not be changed.'); return; }
     await refresh();
   }, [refresh, section, user]);
 

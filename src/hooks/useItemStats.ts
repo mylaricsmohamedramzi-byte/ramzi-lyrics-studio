@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useGuestAuth } from '@/hooks/useGuestAuth';
+import { subscribeToInteractionChanges } from '@/lib/interactionEvents';
 import { toast } from 'sonner';
 
 /**
@@ -25,7 +26,7 @@ export function useItemStats(section: string) {
   const [ratings, setRatings] = useState<NumMap>({});
   const [ratingCounts, setRatingCounts] = useState<NumMap>({});
   const [commentCounts, setCommentCounts] = useState<NumMap>({});
-  const { user } = useGuestAuth();
+  const { user, loading: authLoading } = useGuestAuth();
 
   const viewedRef = useRef<Set<string>>(new Set());
 
@@ -52,31 +53,21 @@ export function useItemStats(section: string) {
     refresh();
   }, [refresh]);
 
-  // Comment changes are public; refresh aggregate statistics when a comment is added or removed.
   useEffect(() => {
-    const channel = supabase
-      .channel(`stats-${section}-${Math.random().toString(36).slice(2)}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'comments', filter: `section=eq.${section}` },
-        () => refresh(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [section, refresh]);
+    if (authLoading) return;
+    return subscribeToInteractionChanges(section, () => void refresh());
+  }, [authLoading, section, refresh]);
 
   const registerView = useCallback(
     async (itemId: string | number) => {
       const key = String(itemId);
-      if (!key || viewedRef.current.has(key)) return;
-      viewedRef.current.add(key);
-      const sessKey = `viewed_${section}_${key}`;
-      if (!user) return;
+      if (!key || !user || viewedRef.current.has(key)) return;
+      const sessKey = `viewed_${user.id}_${section}_${key}`;
       try {
-        if (sessionStorage.getItem(sessKey)) return;
-        sessionStorage.setItem(sessKey, '1');
+        if (sessionStorage.getItem(sessKey)) {
+          viewedRef.current.add(key);
+          return;
+        }
       } catch {
         /* ignore storage errors */
       }
@@ -85,10 +76,13 @@ export function useItemStats(section: string) {
           p_section: section,
           p_item_id: key,
         });
-        if (!error && typeof data === 'number') {
-          setViews((prev) => ({ ...prev, [key]: data }));
-        }
+        if (error) throw error;
+        if (typeof data !== 'number') throw new Error('View count was not returned.');
+        setViews((prev) => ({ ...prev, [key]: data }));
+        viewedRef.current.add(key);
+        try { sessionStorage.setItem(sessKey, '1'); } catch { /* ignore storage errors */ }
       } catch (error) {
+        viewedRef.current.delete(key);
         toast.error(error instanceof Error ? error.message : 'Unable to record this view.');
       }
     },

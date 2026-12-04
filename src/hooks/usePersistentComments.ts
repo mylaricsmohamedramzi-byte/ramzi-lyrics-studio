@@ -18,7 +18,7 @@ export function usePersistentComments(section: string) {
   const [comments, setComments] = useState<CommentMap>({});
   const [ownedCommentIds, setOwnedCommentIds] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(false);
-  const { user, profile } = useGuestAuth();
+  const { user, profile, loading: authLoading } = useGuestAuth();
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -47,9 +47,10 @@ export function usePersistentComments(section: string) {
   }, [section, user]);
 
   useEffect(() => {
+    if (authLoading) return;
     void refresh();
     return subscribeToInteractionChanges(section, () => void refresh());
-  }, [refresh, section]);
+  }, [authLoading, refresh, section]);
 
   const addComment = useCallback(async (itemId: string | number, content: string) => {
     const trimmed = content.trim();
@@ -73,16 +74,16 @@ export function usePersistentComments(section: string) {
   const editComment = useCallback(async (commentId: string, content: string) => {
     const trimmed = content.trim();
     if (!user || !trimmed || trimmed.length > 2000) return false;
-    const { error } = await supabase.from('comments').update({ content: trimmed }).eq('id', commentId).eq('user_id', user.id);
-    if (error) { toast.error(error.message); return false; }
+    const { data, error } = await supabase.from('comments').update({ content: trimmed }).eq('id', commentId).eq('user_id', user.id).select('id').maybeSingle();
+    if (error || !data) { toast.error(error?.message ?? 'You can only edit your own comments.'); return false; }
     await refresh();
     return true;
   }, [refresh, user]);
 
   const deleteComment = useCallback(async (commentId: string) => {
     if (!user) return false;
-    const { error } = await supabase.from('comments').delete().eq('id', commentId).eq('user_id', user.id);
-    if (error) { toast.error(error.message); return false; }
+    const { data, error } = await supabase.from('comments').delete().eq('id', commentId).eq('user_id', user.id).select('id').maybeSingle();
+    if (error || !data) { toast.error(error?.message ?? 'You can only delete your own comments.'); return false; }
     await refresh();
     return true;
   }, [refresh, user]);

@@ -25,6 +25,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           author_name: string
           content: string
@@ -64,6 +65,7 @@ export type Database = {
           rating: number
           section: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -91,6 +93,7 @@ export type Database = {
           section: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -124,6 +127,7 @@ export type Database = {
           updated_at: string
           views_count: number
         }
+        ComputedFields: never
         Insert: {
           item_id: string
           section: string
@@ -145,6 +149,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name: string
@@ -170,6 +175,7 @@ export type Database = {
           item_id: string | null
           section: string | null
         }
+        ComputedFields: never
         Insert: {
           author_name?: string | null
           content?: string | null
@@ -195,6 +201,7 @@ export type Database = {
           rating_count: number | null
           section: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }

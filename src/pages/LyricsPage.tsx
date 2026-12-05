@@ -10,6 +10,11 @@ import nameArabic from '@/assets/name-arabic.png';
 import nameEnglish from '@/assets/name-english.png';
 import { translateTitle } from '@/utils/songTranslations';
 import { useItemStats } from '@/hooks/useItemStats';
+import { useItemReactions } from '@/hooks/useItemReactions';
+import { usePersistentComments } from '@/hooks/usePersistentComments';
+import { useGuestAuth } from '@/hooks/useGuestAuth';
+import ItemReactionBar from '@/components/ItemReactionBar';
+import CommentManagementControls from '@/components/CommentManagementControls';
 import { mergeMockItems } from '@/utils/mockMerge';
 
 // ─── Floating Notes (Background) ─────────────────────────────────────────────
@@ -65,21 +70,16 @@ function getCategoryOrder(type: string): number {
   return match ? match.order : 99;
 }
 
-interface Comment {
-  id: string;
-  text: string;
-  timestamp: number;
-}
-
 const LyricsPage = () => {
   const { t, lang } = useLang();
   const { isDark } = useTheme();
   const location = useLocation();
+  const { user } = useGuestAuth();
 
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true');
-  }, []);
+    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
+  }, [user]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -112,29 +112,15 @@ const LyricsPage = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [fullscreenSong]);
 
-  // Comments and Ratings State
-  const [comments, setComments] = useState<Record<number, Comment[]>>(() => {
-    const saved = localStorage.getItem('lyrics_comments');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return {};
-  });
-
-  // Global multi-user views + ratings engine (Cloud, with LocalStorage fallback)
-  const { views, avgRatings, ratings, saveRating, registerViews } = useItemStats('lyrics');
+  const { comments, ownedCommentIds, loading: commentsLoading, addComment, editComment, deleteComment } = usePersistentComments('lyrics');
+  const { views, avgRatings, ratingCounts, commentCounts, ratings, saveRating, registerViews } = useItemStats('lyrics');
+  const { getItemReactions, toggleReaction } = useItemReactions('lyrics');
 
   const [hoverStar, setHoverStar] = useState<Record<number, number>>({});
   
   // Active comment text inputs
   const [activeInputSongId, setActiveInputSongId] = useState<number | null>(null);
   const [newCommentText, setNewCommentText] = useState<Record<number, string>>({});
-
-  useEffect(() => {
-    localStorage.setItem('lyrics_comments', JSON.stringify(comments));
-  }, [comments]);
-
-
 
   const commentsEndRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
@@ -189,13 +175,6 @@ const LyricsPage = () => {
   // Handle comment actions
   
 
-  const handleEmojiClick = (songId: number, emoji: string) => {
-    setNewCommentText(prev => ({
-      ...prev,
-      [songId]: (prev[songId] || '') + emoji
-    }));
-  };
-
   const handleAddComment = (songId: number) => {
     setActiveInputSongId(songId);
     scrollToBottom(songId);
@@ -206,20 +185,10 @@ const LyricsPage = () => {
     setActiveInputSongId(null);
   };
 
-  const handleSubmitComment = (songId: number) => {
+  const handleSubmitComment = async (songId: number) => {
     const text = newCommentText[songId]?.trim();
     if (!text) return;
-
-    const newComment = {
-      id: `comment-${songId}-${Date.now()}`,
-      text: text,
-      timestamp: Date.now()
-    };
-
-    setComments(prev => ({
-      ...prev,
-      [songId]: [...(prev[songId] || []), newComment]
-    }));
+    if (!await addComment(songId, text)) return;
 
     setNewCommentText(prev => ({ ...prev, [songId]: '' }));
     setActiveInputSongId(null);
@@ -865,7 +834,7 @@ const LyricsPage = () => {
                     {/* RIGHT COLUMN — Comments System */}
                     <div className="right-col">
                       <div className="comments-header">
-                        <span className="label-gold">{t('Comments', 'التعليقات')}</span>
+                        <span className="label-gold">{t('Comments', 'التعليقات')} ({commentCounts[song.id] ?? 0})</span>
                         {activeInputSongId !== song.id && (
                           <button
                             className="add-comment-btn"
@@ -875,6 +844,8 @@ const LyricsPage = () => {
                           </button>
                         )}
                       </div>
+
+                      <ItemReactionBar itemId={song.id} reactions={getItemReactions(song.id)} toggleReaction={toggleReaction} lang={lang} />
 
                       {/* Comment Input Area */}
                       {activeInputSongId === song.id && (
@@ -891,19 +862,6 @@ const LyricsPage = () => {
                             placeholder={t('Write your comment...', 'اكتب تعليقك...')}
                             autoFocus
                           />
-
-                          <div className="emoji-row">
-                            {['😍', '🔥', '❤️', '👏', '🎵', '💯', '😢'].map((emoji) => (
-                              <button
-                                key={emoji}
-                                type="button"
-                                className="emoji-btn"
-                                onClick={() => handleEmojiClick(song.id, emoji)}
-                              >
-                                {emoji}
-                              </button>
-                            ))}
-                          </div>
 
                           <div className="action-buttons">
                             <button
@@ -930,9 +888,10 @@ const LyricsPage = () => {
 
                       {/* Comments Scroll List */}
                       <div className="comments-scroll-list">
+                        {commentsLoading && !comments[String(song.id)]?.length && <p className="text-sm text-muted-foreground">{t('Loading comments…', 'جار تحميل التعليقات…')}</p>}
                         {(comments[song.id] || []).map((comment) => (
                           <div
-                            key={comment.id}
+                            key={String(comment.id)}
                             className="comment-bubble group/comment relative"
                             style={{
                               background: 'rgba(255, 255, 255, 0.07)',
@@ -942,46 +901,9 @@ const LyricsPage = () => {
                               borderStyle: 'solid'
                             }}
                           >
-                            {comment.text}
-                            {isAdmin && (
-                              <div className="absolute left-2 top-1/2 -translate-y-1/2 flex gap-1 opacity-0 group-hover/comment:opacity-100 transition-opacity bg-black/75 p-1 rounded backdrop-blur-sm border border-white/10">
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => {
-                                    e.stopPropagation();
-                                    e.preventDefault();
-                                    const newText = window.prompt(lang === 'ar' ? 'تعديل التعليق' : 'Edit comment', comment.text);
-                                    if (newText && newText.trim() !== '') {
-                                      setComments(prev => ({
-                                        ...prev,
-                                        [song.id]: (prev[song.id] || []).map(c => String(c.id) === String(comment.id) ? { ...c, text: newText.trim() } : c)
-                                      }));
-                                    }
-                                  }}
-                                  className="text-blue-400 hover:text-blue-300 p-1"
-                                  title={lang === 'ar' ? 'تعديل' : 'Edit'}
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => {
-                                    e.stopPropagation();
-                                    e.preventDefault();
-                                    if (window.confirm(lang === 'ar' ? 'حذف التعليق؟' : 'Delete comment?')) {
-                                      setComments(prev => ({
-                                        ...prev,
-                                        [song.id]: (prev[song.id] || []).filter(c => String(c.id) !== String(comment.id))
-                                      }));
-                                    }
-                                  }}
-                                  className="text-red-400 hover:text-red-300 p-1"
-                                  title={lang === 'ar' ? 'حذف' : 'Delete'}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            )}
+                            <span className="mb-1 block text-xs text-primary">{comment.author_name}</span>
+                            <span>{comment.content}</span>
+                            <CommentManagementControls commentId={String(comment.id)} content={comment.content} canManage={ownedCommentIds.has(String(comment.id))} lang={lang} onEdit={editComment} onDelete={deleteComment} />
                           </div>
                         ))}
                         <div ref={(el) => { commentsEndRefs.current[song.id] = el; }} />

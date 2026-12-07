@@ -7,9 +7,7 @@ import { toast } from 'sonner';
 /**
  * useItemStats — global, multi-user views + star ratings engine.
  *
- * Backed by Supabase with a seamless LocalStorage fallback:
- * if the network/DB is unavailable, the UI keeps working using the device's
- * own stored values so nothing ever breaks.
+ * Reads only public aggregates and stores per-guest values in the database.
  *
  * - views[itemId]       -> global view count for that item
  * - avgRatings[itemId]  -> live average of ALL users' ratings (mathematical mean)

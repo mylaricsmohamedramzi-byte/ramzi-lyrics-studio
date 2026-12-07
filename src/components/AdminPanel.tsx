@@ -25,9 +25,13 @@ export default function AdminPanel() {
   const [editItemDetails, setEditItemDetails] = useState<any>(null);
 
   useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && user?.is_anonymous !== true);
+    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
     
     const handleOpenEdit = (e: any) => {
+      if (!user || user.is_anonymous || localStorage.getItem('isAdmin') !== 'true') {
+        toast.error(t('Administrator access required.', 'يلزم تسجيل دخول المسؤول.'));
+        return;
+      }
       if (e.detail) {
         setEditItemDetails(e.detail);
         setIsOpen(true);
@@ -35,24 +39,18 @@ export default function AdminPanel() {
     };
 
     const handleDeleteItem = async (e: any) => {
+      if (!user || user.is_anonymous || localStorage.getItem('isAdmin') !== 'true') {
+        toast.error(t('Administrator access required.', 'يلزم تسجيل دخول المسؤول.'));
+        return;
+      }
       const { id, section } = e.detail;
-      if (id && section) {
+      if (id && ['lyrics', 'songs', 'melodies', 'videos'].includes(section)) {
         try {
           const { error } = await supabase.from(section).delete().eq('id', id);
-          if (error) {
-            // Supabase unavailable — fallback to localStorage mock removal
-            const local = JSON.parse(localStorage.getItem(`mock_${section}`) || '[]');
-            const filtered = local.filter((i: any) => String(i.id) !== String(id));
-            localStorage.setItem(`mock_${section}`, JSON.stringify(filtered));
-          }
+          if (error) throw error;
           toast.success(t('Deleted successfully', 'تم الحذف بنجاح'));
-        } catch(err) {
-          // Network failure — still remove from localStorage so deletion persists
-          const local = JSON.parse(localStorage.getItem(`mock_${section}`) || '[]');
-          const filtered = local.filter((i: any) => String(i.id) !== String(id));
-          localStorage.setItem(`mock_${section}`, JSON.stringify(filtered));
-          toast.success(t('Deleted successfully', 'تم الحذف بنجاح'));
-          console.error('Supabase delete error (fallback used):', err);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : t('Error deleting content', 'حدث خطأ أثناء الحذف'));
         }
       }
     };
@@ -182,15 +180,10 @@ function AdminForm({ section, lang, t, isDark, initialEditItem }: any) {
           toast.error(error.message);
           return;
         }
-        if (data && data.length > 0) {
-          setItems(data);
-        } else {
-          // Fallback to local storage if DB is empty
-          const local = JSON.parse(localStorage.getItem(`mock_${section}`) || '[]');
-          setItems(local);
-        }
-      } catch (err) {
-        console.error(err);
+        setItems(data ?? []);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : t('Unable to load content.', 'تعذر تحميل المحتوى.'));
+        setItems([]);
       }
     };
     if (mode === 'list') fetchItems();

@@ -21,7 +21,7 @@ export default function ItemReactionBar({ itemId, reactions, toggleReaction, lan
             type="button"
             variant="ghost"
             size="sm"
-            className={`emoji-btn ${selected ? 'active' : ''}`}
+            className={`emoji-btn h-8 min-w-8 w-auto rounded-md border-0 px-1 text-xl shadow-none ${selected ? 'bg-primary/10 text-primary' : 'bg-transparent text-foreground hover:bg-primary/10'}`}
             aria-label={`${emoji} ${count}`}
             aria-pressed={selected}
             title={`${emoji} · ${count}`}
@@ -30,7 +30,7 @@ export default function ItemReactionBar({ itemId, reactions, toggleReaction, lan
               void toggleReaction(itemId, emoji);
             }}
           >
-            {emoji}<span aria-hidden="true">{count}</span>
+            {emoji}<span aria-hidden="true" className="text-xs leading-none tabular-nums">{count}</span>
           </Button>
         );
       })}

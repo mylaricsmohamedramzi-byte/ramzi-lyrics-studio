@@ -30,7 +30,7 @@ export function useGuestAuth() {
     };
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      void syncSession(session?.user ?? null);
+      window.setTimeout(() => void syncSession(session?.user ?? null), 0);
     });
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!error) void syncSession(data.session?.user ?? null);

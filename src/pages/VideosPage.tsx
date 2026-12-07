@@ -109,26 +109,24 @@ function getVideoSourceType(url: string): 'youtube' | 'cloudinary' | 'gdrive' | 
 }
 
 import { allVideos } from '@/data/videosData';
-
-
-interface Comment {
-  id: string;
-  text: string;
-  timestamp: number;
-}
-
+import { useItemReactions } from '@/hooks/useItemReactions';
+import { usePersistentComments } from '@/hooks/usePersistentComments';
+import { useGuestAuth } from '@/hooks/useGuestAuth';
+import ItemReactionBar from '@/components/ItemReactionBar';
+import CommentManagementControls from '@/components/CommentManagementControls';
 import { Edit, Trash2, Eye, Maximize2, X } from 'lucide-react';
 
 const VideosPage = () => {
   const { lang } = useLang();
   const { isDark } = useTheme();
   const location = useLocation();
+  const { user } = useGuestAuth();
   const [selectedCritics, setSelectedCritics] = useState<Record<string, number>>({});
 
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true');
-  }, []);
+    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
+  }, [user]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -148,27 +146,15 @@ const VideosPage = () => {
     }
   }, [location.search]);
 
-  // Global multi-user views + ratings engine (Cloud, with LocalStorage fallback)
-  const { views, avgRatings, ratings: starRatings, saveRating, registerViews } = useItemStats('videos');
+  const { views, avgRatings, ratingCounts, commentCounts, ratings: starRatings, saveRating, registerViews } = useItemStats('videos');
+  const { comments, ownedCommentIds, loading: commentsLoading, addComment, editComment, deleteComment } = usePersistentComments('videos');
+  const { getItemReactions, toggleReaction } = useItemReactions('videos');
 
   const [hoverStar, setHoverStar] = useState<Record<number, number>>({});
-
-  // Comments State
-  const [comments, setComments] = useState<Record<number, Comment[]>>(() => {
-    const saved = localStorage.getItem('videos_comments');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    return {};
-  });
 
   const [activeInputSongId, setActiveInputSongId] = useState<number | null>(null);
   const [newCommentText, setNewCommentText] = useState<Record<number, string>>({});
   const commentsEndRefs = useRef<Record<number, HTMLDivElement | null>>({});
-
-  useEffect(() => {
-    localStorage.setItem('videos_comments', JSON.stringify(comments));
-  }, [comments]);
 
   const scrollToBottom = (songId: number) => {
     setTimeout(() => {
@@ -177,13 +163,6 @@ const VideosPage = () => {
   };
 
   
-
-  const handleEmojiClick = (songId: number, emoji: string) => {
-    setNewCommentText(prev => ({
-      ...prev,
-      [songId]: (prev[songId] || '') + emoji
-    }));
-  };
 
   const handleAddComment = (songId: number) => {
     setActiveInputSongId(songId);
@@ -195,20 +174,10 @@ const VideosPage = () => {
     setActiveInputSongId(null);
   };
 
-  const handleSubmitComment = (songId: number) => {
+  const handleSubmitComment = async (songId: number) => {
     const text = newCommentText[songId]?.trim();
     if (!text) return;
-
-    const newComment = {
-      id: `comment-${songId}-${Date.now()}`,
-      text: text,
-      timestamp: Date.now()
-    };
-
-    setComments(prev => ({
-      ...prev,
-      [songId]: [...(prev[songId] || []), newComment]
-    }));
+    if (!await addComment(songId, text)) return;
 
     setNewCommentText(prev => ({ ...prev, [songId]: '' }));
     setActiveInputSongId(null);
@@ -902,7 +871,7 @@ const VideosPage = () => {
                 <div className="rating-section">
                   <div>
                     <div className="comments-header">
-                      <span className="label-gold">{lang === 'ar' ? 'التعليقات' : 'Comments'}</span>
+                      <span className="label-gold">{lang === 'ar' ? 'التعليقات' : 'Comments'} ({commentCounts[video.id] ?? 0})</span>
                       {activeInputSongId !== video.id && (
                         <button
                           className="add-comment-btn"
@@ -912,6 +881,8 @@ const VideosPage = () => {
                         </button>
                       )}
                     </div>
+
+                    <ItemReactionBar itemId={video.id} reactions={getItemReactions(video.id)} toggleReaction={toggleReaction} lang={lang} />
 
                     {/* Comment Input Area */}
                     {activeInputSongId === video.id && (
@@ -928,19 +899,6 @@ const VideosPage = () => {
                           placeholder={lang === 'ar' ? 'اكتب تعليقك...' : 'Write your comment...'}
                           autoFocus
                         />
-
-                        <div className="emoji-row">
-                          {['😍', '🔥', '❤️', '👏', '🎵', '💯', '😢'].map((emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              className="emoji-btn"
-                              onClick={() => handleEmojiClick(video.id, emoji)}
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                        </div>
 
                         <div className="action-buttons">
                           <button
@@ -967,9 +925,10 @@ const VideosPage = () => {
 
                     {/* Comments Scroll List */}
                     <div className="comments-scroll-list" style={{ maxHeight: '180px' }}>
+                      {commentsLoading && !comments[String(video.id)]?.length && <p className="text-sm text-muted-foreground">{lang === 'ar' ? 'جار تحميل التعليقات…' : 'Loading comments…'}</p>}
                       {(comments[video.id] || []).map((comment) => (
                         <div
-                          key={comment.id}
+                          key={String(comment.id)}
                           className="comment-bubble group/comment relative"
                           style={{
                             background: 'rgba(255, 255, 255, 0.07)',
@@ -979,44 +938,9 @@ const VideosPage = () => {
                             borderStyle: 'solid'
                           }}
                         >
-                          {comment.text}
-                          {isAdmin && (
-                            <div className="absolute left-2 top-1/2 -translate-y-1/2 flex gap-1 opacity-0 group-hover/comment:opacity-100 transition-opacity bg-black/75 p-1 rounded backdrop-blur-sm border border-white/10">
-                              <button
-                                onMouseDown={(e) => {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  const newText = window.prompt(lang === 'ar' ? 'تعديل التعليق' : 'Edit comment', comment.text);
-                                  if (newText && newText.trim() !== '') {
-                                    setComments(prev => ({
-                                      ...prev,
-                                      [video.id]: prev[video.id].map(c => String(c.id) === String(comment.id) ? { ...c, text: newText.trim() } : c)
-                                    }));
-                                  }
-                                }}
-                                className="text-blue-400 hover:text-blue-300 p-1"
-                                title={lang === 'ar' ? 'تعديل' : 'Edit'}
-                              >
-                                <Edit className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onMouseDown={(e) => {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  if (window.confirm(lang === 'ar' ? 'حذف التعليق؟' : 'Delete comment?')) {
-                                    setComments(prev => ({
-                                      ...prev,
-                                      [video.id]: prev[video.id].filter(c => String(c.id) !== String(comment.id))
-                                    }));
-                                  }
-                                }}
-                                className="text-red-400 hover:text-red-300 p-1"
-                                title={lang === 'ar' ? 'حذف' : 'Delete'}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )}
+                          <span className="mb-1 block text-xs text-primary">{comment.author_name}</span>
+                          <span>{comment.content}</span>
+                          <CommentManagementControls commentId={String(comment.id)} content={comment.content} canManage={ownedCommentIds.has(String(comment.id))} lang={lang} onEdit={editComment} onDelete={deleteComment} />
                         </div>
                       ))}
                       <div ref={(el) => { commentsEndRefs.current[video.id] = el; }} />
@@ -1026,7 +950,7 @@ const VideosPage = () => {
                   <div className="views-stars-row" style={{ marginTop: '20px' }}>
                     <div className="views-badge">
                       <Eye className="w-4 h-4 shrink-0" />
-                      <span>{lang === 'ar' ? `مشاهدة ${views[video.id] ?? video.views ?? 0}` : `Views ${views[video.id] ?? video.views ?? 0}`}{avgRatings[video.id] ? ` · ${avgRatings[video.id]}★` : ''}</span>
+                      <span>{lang === 'ar' ? `مشاهدة ${views[video.id] ?? 0}` : `Views ${views[video.id] ?? 0}`}{(ratingCounts[video.id] ?? 0) > 0 ? ` · ${avgRatings[video.id]}★ (${ratingCounts[video.id]})` : ''}</span>
                     </div>
                     <div className="star-rating">
                       {[1, 2, 3, 4, 5].map((num) => (

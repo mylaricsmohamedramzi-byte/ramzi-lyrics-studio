@@ -1,5 +1,6 @@
 # Guest interactions
 
+- [ ] Complete the uploaded integration checklist and its required A–J status report.
 - [ ] Finish anonymous guest sessions and saved display names.
 - [ ] Persist comments and reactions on Lyrics, Songs, Melodies, and Videos; keep reaction emojis separate from comment text.
 - [ ] Show public comments without exposing account IDs; allow each guest to edit/delete only their own comments.

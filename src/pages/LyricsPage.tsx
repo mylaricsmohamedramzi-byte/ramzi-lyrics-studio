@@ -914,7 +914,7 @@ const LyricsPage = () => {
                     <div className="left-col">
                       <span className="rating-title">
                         {t('Your Rating', 'تقييمك')}
-                        {avgRatings[song.id] ? ` · ${avgRatings[song.id]}★` : ''}
+                        {(ratingCounts[song.id] ?? 0) > 0 ? ` · ${avgRatings[song.id]}★ (${ratingCounts[song.id]})` : ''}
                       </span>
                       <div className="star-rating">
                         {[1, 2, 3, 4, 5].map((num) => (
@@ -932,7 +932,7 @@ const LyricsPage = () => {
 
                       <div className="views-badge">
                         <Eye className="w-4 h-4 shrink-0" />
-                        <span>{lang === 'ar' ? `مشاهدة ${views[song.id] ?? song.views ?? 0}` : `Views ${views[song.id] ?? song.views ?? 0}`}</span>
+                        <span>{lang === 'ar' ? `مشاهدة ${views[song.id] ?? 0}` : `Views ${views[song.id] ?? 0}`}</span>
                       </div>
                     </div>
                   </div>

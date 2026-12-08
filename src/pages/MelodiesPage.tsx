@@ -9,7 +9,7 @@ import { translateTitle } from '@/utils/songTranslations';
 import { useItemStats } from '@/hooks/useItemStats';
 import { useItemReactions } from '@/hooks/useItemReactions';
 import { usePersistentComments } from '@/hooks/usePersistentComments';
-import { useGuestAuth } from '@/hooks/useGuestAuth';
+import { useAdminRole } from '@/hooks/useAdminRole';
 import ItemReactionBar from '@/components/ItemReactionBar';
 import CommentManagementControls from '@/components/CommentManagementControls';
 import { mergeMockItems } from '@/utils/mockMerge';
@@ -348,12 +348,10 @@ const MelodiesPage = () => {
   const { lang, t } = useLang();
   const { isDark } = useTheme();
   const location = useLocation();
-  const { user } = useGuestAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { isAdmin } = useAdminRole();
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
     const params = new URLSearchParams(location.search);
     const id = params.get('id');
     if (id) {
@@ -369,7 +367,7 @@ const MelodiesPage = () => {
         }
       }, 500);
     }
-  }, [location.search, user]);
+  }, [location.search]);
 
   const { views, avgRatings, ratingCounts, commentCounts, ratings: starRatings, saveRating, registerViews } = useItemStats('melodies');
   const { comments, ownedCommentIds, loading: commentsLoading, addComment, editComment, deleteComment } = usePersistentComments('melodies');

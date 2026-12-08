@@ -6,7 +6,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useLang } from '@/contexts/LangContext';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
-import { useGuestAuth } from '@/hooks/useGuestAuth';
+import { useAdminRole } from '@/hooks/useAdminRole';
 
 // Type definitions
 interface LyricLine {
@@ -19,16 +19,13 @@ export default function AdminPanel() {
   const { lang, t } = useLang();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const { user } = useGuestAuth();
+  const { isAdmin } = useAdminRole();
 
   const [editItemDetails, setEditItemDetails] = useState<any>(null);
 
   useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
-    
     const handleOpenEdit = (e: any) => {
-      if (!user || user.is_anonymous || localStorage.getItem('isAdmin') !== 'true') {
+      if (!isAdmin) {
         toast.error(t('Administrator access required.', 'يلزم تسجيل دخول المسؤول.'));
         return;
       }
@@ -39,7 +36,7 @@ export default function AdminPanel() {
     };
 
     const handleDeleteItem = async (e: any) => {
-      if (!user || user.is_anonymous || localStorage.getItem('isAdmin') !== 'true') {
+      if (!isAdmin) {
         toast.error(t('Administrator access required.', 'يلزم تسجيل دخول المسؤول.'));
         return;
       }
@@ -62,7 +59,7 @@ export default function AdminPanel() {
       window.removeEventListener('open-admin-edit', handleOpenEdit);
       window.removeEventListener('admin-delete-item', handleDeleteItem);
     };
-  }, [location.pathname, user]);
+  }, [isAdmin, location.pathname]);
 
   if (!isAdmin) return null;
 

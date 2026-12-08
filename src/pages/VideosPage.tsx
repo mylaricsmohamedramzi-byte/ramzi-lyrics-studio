@@ -111,7 +111,7 @@ function getVideoSourceType(url: string): 'youtube' | 'cloudinary' | 'gdrive' | 
 import { allVideos } from '@/data/videosData';
 import { useItemReactions } from '@/hooks/useItemReactions';
 import { usePersistentComments } from '@/hooks/usePersistentComments';
-import { useGuestAuth } from '@/hooks/useGuestAuth';
+import { useAdminRole } from '@/hooks/useAdminRole';
 import ItemReactionBar from '@/components/ItemReactionBar';
 import CommentManagementControls from '@/components/CommentManagementControls';
 import { Edit, Trash2, Eye, Maximize2, X } from 'lucide-react';
@@ -120,13 +120,9 @@ const VideosPage = () => {
   const { lang } = useLang();
   const { isDark } = useTheme();
   const location = useLocation();
-  const { user } = useGuestAuth();
   const [selectedCritics, setSelectedCritics] = useState<Record<string, number>>({});
 
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
-  }, [user]);
+  const { isAdmin } = useAdminRole();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);

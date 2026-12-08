@@ -12,7 +12,7 @@ import { translateTitle } from '@/utils/songTranslations';
 import { useItemStats } from '@/hooks/useItemStats';
 import { useItemReactions } from '@/hooks/useItemReactions';
 import { usePersistentComments } from '@/hooks/usePersistentComments';
-import { useGuestAuth } from '@/hooks/useGuestAuth';
+import { useAdminRole } from '@/hooks/useAdminRole';
 import ItemReactionBar from '@/components/ItemReactionBar';
 import CommentManagementControls from '@/components/CommentManagementControls';
 import { mergeMockItems } from '@/utils/mockMerge';
@@ -74,12 +74,7 @@ const LyricsPage = () => {
   const { t, lang } = useLang();
   const { isDark } = useTheme();
   const location = useLocation();
-  const { user } = useGuestAuth();
-
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    setIsAdmin(localStorage.getItem('isAdmin') === 'true' && Boolean(user) && user?.is_anonymous !== true);
-  }, [user]);
+  const { isAdmin } = useAdminRole();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);

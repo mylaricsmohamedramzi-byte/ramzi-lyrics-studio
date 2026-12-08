@@ -7,17 +7,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import GuestNameDialog from '@/components/GuestNameDialog';
 import { getCurrentGuestSession, loadGuestProfile } from '@/lib/guestAuth';
+import { supabase } from '@/integrations/supabase/client';
 import homeLogoDark from '@/assets/home-logo-dark.png';
 import homeLogoLight from '@/assets/home-logo-light.png';
-
-// ─── Authorized Credentials Map ─────────────────────────────────────────────
-const AUTHORIZED_CREDENTIALS: Record<string, string> = {
-  'eng.mohamedramzi@gmail.com': 'Emr==2026',
-  'mylaricismohamedramzi@gmail.com': 'BG-La-mr==2026',
-  'musichosic@gmail.com': 'Ma=26/1/2005',
-};
-
-const AUTHORIZED_EMAILS = Object.keys(AUTHORIZED_CREDENTIALS);
 
 const MUSIC_NOTES = ['♩', '♪', '♫', '♬', '𝄞', '𝄢', '♭', '♯', '♪', '♫'];
 
@@ -148,17 +140,7 @@ const LoginPage = () => {
   const handleEmailSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    const normalized = email.trim().toLowerCase();
-    if (AUTHORIZED_EMAILS.includes(normalized)) {
-      setStep('password');
-    } else {
-      setError(
-        t(
-          'You do not have permission, try to log with Visit as Guest',
-          'ليس لديك إذن، حاول تسجيل الدخول كزائر'
-        )
-      );
-    }
+    setStep('password');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -169,16 +151,16 @@ const LoginPage = () => {
 
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      const expectedPassword = AUTHORIZED_CREDENTIALS[normalizedEmail];
-
-      if (!expectedPassword || password !== expectedPassword) {
-        throw new Error('Invalid credentials');
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (signInError || !data.user) throw signInError ?? new Error('Invalid credentials.');
+      const { data: role, error: roleError } = await supabase.rpc('has_role', { _user_id: data.user.id, _role: 'admin' });
+      if (roleError || role !== true) {
+        await supabase.auth.signOut();
+        throw roleError ?? new Error('This account does not have administrator access.');
       }
-
-      // Credentials match — grant admin access
-      localStorage.setItem('isAdmin', 'true');
       localStorage.setItem('isLoggedIn', 'true');
       localStorage.removeItem('isGuest');
+      localStorage.removeItem('isAdmin');
 
       toast.success(
         t('Login successful! Welcome back.', 'تم تسجيل الدخول بنجاح! مرحباً بعودتك.')

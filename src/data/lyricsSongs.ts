@@ -169,7 +169,7 @@ export const allSongs: any[] = [
       { "text": "", "red": false },
       { "text": "وخلي قلبك يشتاق لي", "red": false },
       { "text": "وخلي عينك تنده لي", "red": false },
-      { "text": "وخليك مشغول زيي", "red": false },
+      { "text": "و خلاك مشغول زيي", "red": false },
       { "text": " ...............", "red": false },
       { "text": "طمني عليك قولي مالك", "red": false },
       { "text": "عرفني إيه اللي حصل لك", "red": false },
